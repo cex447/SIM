@@ -1,4 +1,6 @@
-export const MODULE_VERSION = "3.55.0";
+import { rawTurnFromResolved } from "./torns-data-3.55.0.js";
+
+export const MODULE_VERSION = "3.65.2";
 
 /*
  * El primer carácter posterior al prefijo BV 6c4bdae codifica el tipo de
@@ -68,24 +70,9 @@ export function rawTurnFor(assignments, circulation, serviceReference) {
   if (!/^[A-Z][0-9]{3}$/.test(code)) return null;
 
   const rich = assignments?._resolvedTorns;
-  const richRows = rich?.byCirculation?.get(code) || [];
-  if (richRows.length) {
-    if (richRows.length === 1) return richRows[0].rawTurn;
-    const now = new Date();
-    let minute = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
-    if (now.getHours() < 3) minute += 1440;
-    /* El extremo final es exclusivo para que un relevo contiguo cambie al
-       nuevo turno justo en su minuto de inicio. */
-    const active = richRows.find(({ activity }) =>
-      minute >= Number(activity.minuto_salida) && minute < Number(activity.minuto_llegada)
-    );
-    if (active) return active.rawTurn;
-    const distance = ({ activity }) => Math.min(
-      Math.abs(minute - Number(activity.minuto_salida)),
-      Math.abs(minute - Number(activity.minuto_llegada))
-    );
-    return [...richRows].sort((a, b) => distance(a) - distance(b))[0].rawTurn;
-  }
+  if (rich?.suppressed?.has(code)) return null;
+  const resolved = rawTurnFromResolved(rich, code);
+  if (resolved) return resolved;
 
   if (!CIRCULATION_RE.test(code)) return null;
 
@@ -129,6 +116,7 @@ export function turnGroupFor(value) {
   const raw = normalizeRawTurn(value);
   /* Els torns QxSx pertanyen a Sarrià, encara que el primer caràcter
      històric del codi coincideixi amb una altra dependència. */
+  if (raw && /^R[PSRNF][0-9]$/.test(raw)) return TURN_GROUP_BY_PREFIX[raw[1]];
   if (raw && /^[A-Z0-9]S[0-9]$/.test(raw)) return "SR";
   return raw ? (TURN_GROUP_BY_PREFIX[raw[0]] || null) : null;
 }
